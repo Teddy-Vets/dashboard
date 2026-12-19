@@ -1,3 +1,5 @@
+import { compareClinicsByName } from '@/components/stats/clinicOrder';
+
 const pad = (value) => String(value).padStart(2, '0');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -49,6 +51,8 @@ export function buildTemplateCsv({ clinics = [], weeks = [], records = [] }) {
     valueMap.set(`${record.clinic_id}|${record.week_start}`, record.new_clients || 0);
   });
 
+  const orderedClinics = [...clinics].sort((a, b) => compareClinicsByName(a.name, b.name));
+
   const lines = [HEADER.join(',')];
   weeks.forEach((week) => {
     const start = parseDateValue(week.key);
@@ -57,7 +61,7 @@ export function buildTemplateCsv({ clinics = [], weeks = [], records = [] }) {
     const weekNumber = weekOfYear(start);
     const month = start.getMonth() + 1;
 
-    clinics.forEach((clinic) => {
+    orderedClinics.forEach((clinic) => {
       const value = valueMap.get(`${clinic.id}|${week.key}`);
       lines.push([
         weekNumber,

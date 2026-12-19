@@ -2,6 +2,7 @@ import React from 'react';
 import { Building2, Download } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { compareClinicsByName } from '@/components/stats/clinicOrder';
 
 const formatNumber = (value) => new Intl.NumberFormat('he-IL').format(value || 0);
 
@@ -32,7 +33,7 @@ function buildCsv(rows, totals) {
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = [['מרפאה', ...COLUMNS.map((column) => column.label)].join(',')];
-  rows.forEach((row) => {
+  [...rows].sort((a, b) => compareClinicsByName(a.name, b.name)).forEach((row) => {
     lines.push([cell(row.name), ...COLUMNS.map((column) => row[column.key] || 0)].join(','));
   });
   lines.push(['סה"כ', ...COLUMNS.map((column) => totals[column.key] || 0)].join(','));
