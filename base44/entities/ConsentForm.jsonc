@@ -177,6 +177,9 @@
     "procedure_type"
   ],
   "rls": {
+    "create": {
+      "data.clinic_id": "{{user.data.clinic_id}}"
+    },
     "read": {
       "$or": [
         {
@@ -194,7 +197,33 @@
         }
       ]
     },
-    "write": {
+    "update": {
+      "$and": [
+        {
+          "$or": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "data.clinic_id": {
+                "$in": "{{user.data.clinic_ids}}"
+              }
+            },
+            {
+              "data.clinic_id": "{{user.data.clinic_id}}"
+            }
+          ]
+        },
+        {
+          "data.immutable_record": {
+            "$ne": true
+          }
+        }
+      ]
+    },
+    "delete": {
       "$and": [
         {
           "$or": [

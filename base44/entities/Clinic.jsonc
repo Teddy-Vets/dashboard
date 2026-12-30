@@ -136,7 +136,30 @@
     "name"
   ],
   "rls": {
-    "write": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": null,
+    "update": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.id": {
+            "$in": "{{user.data.clinic_ids}}"
+          }
+        },
+        {
+          "data.id": "{{user.data.clinic_id}}"
+        }
+      ]
+    },
+    "delete": {
       "$or": [
         {
           "user_condition": {
