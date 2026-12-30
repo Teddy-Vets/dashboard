@@ -22,10 +22,13 @@ Deno.serve(async (req) => {
     try {
         const base44 = createClientFromRequest(req);
         
-        // No user auth required for service-to-service calls, but good practice to have the option
-        // const user = await base44.auth.me();
+        const { to, subject, body, from_name, clinic_id, internal_key } = await req.json().catch(() => ({}));
 
-        const { to, subject, body, from_name, clinic_id } = await req.json();
+        // Internal-only: callable solely by the app's own backend functions holding the shared secret
+        const expectedKey = Deno.env.get('CRON_SECRET');
+        if (!expectedKey || internal_key !== expectedKey) {
+            return Response.json({ success: false, error: 'Forbidden' }, { status: 403 });
+        }
 
         if (!to || !subject || !body) {
             return Response.json({ 

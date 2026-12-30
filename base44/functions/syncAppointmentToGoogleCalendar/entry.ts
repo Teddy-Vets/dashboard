@@ -40,14 +40,15 @@ Deno.serve(async (req) => {
             return new Response(JSON.stringify({ error: 'Appointment ID is required' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
         }
 
-        const user = await base44.auth.me();
+        const user = await base44.auth.me().catch((e) => (e.status === 401 ? null : Promise.reject(e)));
         if (!user) {
             return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         }
 
         const base44Service = base44.asServiceRole;
 
-        const appointment = (await base44Service.entities.AppointmentRequest.filter({ id: appointmentId }))[0];
+        // Caller-scoped read: access rules only return appointments of the user's own clinic(s) (or any, for admins)
+        const appointment = (await base44.entities.AppointmentRequest.filter({ id: appointmentId }))[0];
         if (!appointment) {
             return new Response(JSON.stringify({ error: 'Appointment not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
         }

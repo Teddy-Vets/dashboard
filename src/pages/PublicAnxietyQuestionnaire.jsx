@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -90,8 +89,9 @@ export default function PublicAnxietyQuestionnairePage() {
       const score = calculateAnxietyScore();
       
       const submissionData = {
-        id: questionnaireData.form_id,
         ...formData,
+        id: questionnaireData.form_id,
+        token: new URLSearchParams(window.location.search).get("t"),
         anxiety_score: score
       };
 

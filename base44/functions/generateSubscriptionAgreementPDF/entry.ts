@@ -12,13 +12,15 @@ const PLAN_LABELS = {
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const user = await base44.auth.me().catch((e) => (e.status === 401 ? null : Promise.reject(e)));
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { agreement_id } = await req.json();
+    const { agreement_id } = await req.json().catch(() => ({}));
     if (!agreement_id) return Response.json({ error: 'Missing agreement_id' }, { status: 400 });
 
-    const agreement = await base44.asServiceRole.entities.SubscriptionAgreement.get(agreement_id);
+    // Caller-scoped read: access rules limit this to the user's own clinic(s) or admins
+    const agreement = await base44.entities.SubscriptionAgreement.get(agreement_id)
+      .catch((e) => (e.status === 404 || e.status === 403 ? null : Promise.reject(e)));
     if (!agreement) return Response.json({ error: 'Agreement not found' }, { status: 404 });
 
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });

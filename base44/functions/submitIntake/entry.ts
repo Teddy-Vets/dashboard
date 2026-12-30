@@ -1,115 +1,86 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { resolveFormLink, pickFields } from '../../shared/formLinkAccess.ts';
 
-Deno.serve(async (req) => {
+// Only the client's own answers may be written from the public form
+const ANSWER_FIELDS = [
+    'owner_name', 'owner_id_number', 'owner_phone', 'owner_email', 'address',
+    'first_ever_pet', 'first_pet_story', 'not_first_pet_info',
+    'pet_name', 'pet_type', 'pet_breed', 'pet_age', 'pet_gender', 'pet_neutered', 'pet_microchip',
+    'pet_picture_url', 'vaccine_book_url', 'previous_treatments_file_url',
+    'has_insurance', 'insurance_company', 'insurance_company_other', 'no_insurance_reason', 'considering_insurance_notes',
+    'first_visit', 'how_heard_about_us', 'previous_clinic_name', 'previous_pet_name', 'prev_vet_likes', 'needs_from_us',
+    'known_medical_issues', 'diet_food_type', 'behavioral_issues', 'vet_anxiety_level', 'anxiety_help_suggestions',
+    'visit_reason_main', 'visit_reason_details', 'other_topics'
+];
+
+export default async function (req) {
     try {
         const base44 = createClientFromRequest(req);
-        const formData = await req.json();
+        const body = await req.json().catch(() => ({}));
 
-        console.log('[submitIntake] Received form data:', JSON.stringify(formData, null, 2));
+        // The link token is the access check: it identifies exactly one intake form and its clinic
+        const { link, error, status } = await resolveFormLink(base44, body.token, 'intake');
+        if (error) return Response.json({ success: false, error }, { status });
 
-        if (!formData.id) {
-            console.error('[submitIntake] Missing form ID');
-            return Response.json({
-                success: false,
-                error: 'מזהה הטופס חסר'
-            }, { status: 400 });
-        }
+        const formId = link.form_id;
+        const existingForm = await base44.asServiceRole.entities.IntakeForm.get(formId)
+            .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
+        if (!existingForm) return Response.json({ success: false, error: 'הטופס לא נמצא במערכת' }, { status: 404 });
 
-        // בדיקה אם המשתמש מחובר (לא חובה בטפסים ציבוריים)
-        let user = null;
-        try {
-            user = await base44.auth.me();
-            console.log('[submitIntake] User authenticated:', user?.email);
-        } catch (authError) {
-            console.log('[submitIntake] No authenticated user - public form submission');
-        }
+        const clinic_id = existingForm.clinic_id;
+        const formData = pickFields(body, ANSWER_FIELDS);
 
-        // קריאת הטופס הקיים מהמסד כדי לקבל clinic_id אמין
-        const existingForms = await base44.asServiceRole.entities.IntakeForm.filter({ id: formData.id });
-        const existingForm = existingForms?.[0] || {};
-        const clinic_id = existingForm.clinic_id || formData.clinic_id;
-
-        // עדכון הטופס לסטטוס submitted - תמיד נשתמש ב-service role
-        const updatedForm = await base44.asServiceRole.entities.IntakeForm.update(formData.id, {
+        const updatedForm = await base44.asServiceRole.entities.IntakeForm.update(formId, {
             ...formData,
-            clinic_id,
             status: 'submitted',
             completed_at: new Date().toISOString(),
             client_consent: true
         });
 
-        console.log('[submitIntake] Updated IntakeForm:', updatedForm.id);
-
-        // יצירה/עדכון של רשומת Client (אופציונלי)
-        let client = null;
+        // Create / update the Client record in the form's clinic
         let clientId = null;
-
         if (formData.owner_name && (formData.owner_email || formData.owner_phone)) {
             try {
-                // חיפוש לקוח קיים לפי אימייל או טלפון
                 const searchFilters = [];
                 if (formData.owner_email) searchFilters.push({ email: formData.owner_email });
                 if (formData.owner_phone) searchFilters.push({ phone: formData.owner_phone });
 
-                if (searchFilters.length > 0) {
-                    const existingClients = await base44.asServiceRole.entities.Client.filter({
-                        clinic_id: formData.clinic_id,
-                        $or: searchFilters
+                const existingClients = await base44.asServiceRole.entities.Client.filter({ clinic_id, $or: searchFilters });
+                if (existingClients.length > 0) {
+                    const client = existingClients[0];
+                    clientId = client.id;
+                    await base44.asServiceRole.entities.Client.update(clientId, {
+                        owner_name: formData.owner_name || client.owner_name,
+                        phone: formData.owner_phone || client.phone,
+                        email: formData.owner_email || client.email,
+                        address: formData.address || client.address,
+                        status: 'active'
                     });
-
-                    if (existingClients.length > 0) {
-                        client = existingClients[0];
-                        clientId = client.id;
-                        console.log('[submitIntake] Found existing client:', clientId);
-
-                        // עדכון פרטי הלקוח הקיים
-                        client = await base44.asServiceRole.entities.Client.update(clientId, {
-                            owner_name: formData.owner_name || client.owner_name,
-                            phone: formData.owner_phone || client.phone,
-                            email: formData.owner_email || client.email,
-                            address: formData.address || client.address,
-                            status: 'active'
-                        });
-                    } else {
-                        // יצירת לקוח חדש
-                        console.log('[submitIntake] Creating new client');
-                        client = await base44.asServiceRole.entities.Client.create({
-                            clinic_id,
-                            owner_name: formData.owner_name,
-                            phone: formData.owner_phone || '',
-                            email: formData.owner_email || '',
-                            address: formData.address || '',
-                            status: 'new'
-                        });
-                        clientId = client.id;
-                        console.log('[submitIntake] Created new client:', clientId);
-                    }
+                } else {
+                    const client = await base44.asServiceRole.entities.Client.create({
+                        clinic_id,
+                        owner_name: formData.owner_name,
+                        phone: formData.owner_phone || '',
+                        email: formData.owner_email || '',
+                        address: formData.address || '',
+                        status: 'new'
+                    });
+                    clientId = client.id;
                 }
             } catch (clientError) {
                 console.warn('[submitIntake] Error handling client:', clientError);
-                // ממשיכים אפילו אם יצירת הלקוח נכשלה
             }
         }
 
-        // יצירה/עדכון של רשומת Pet (אופציונלי)
-        let pet = null;
+        // Create / update the Pet record
         let petId = null;
-
         if (clientId && formData.pet_name) {
             try {
-                // חיפוש חיית מחמד קיימת
-                const existingPets = await base44.asServiceRole.entities.Pet.filter({
-                    client_id: clientId,
-                    pet_name: formData.pet_name
-                });
-
+                const existingPets = await base44.asServiceRole.entities.Pet.filter({ clinic_id, client_id: clientId, pet_name: formData.pet_name });
                 if (existingPets.length > 0) {
-                    pet = existingPets[0];
+                    const pet = existingPets[0];
                     petId = pet.id;
-                    console.log('[submitIntake] Found existing pet:', petId);
-
-                    // עדכון פרטי חיית המחמד הקיימת
-                    pet = await base44.asServiceRole.entities.Pet.update(petId, {
+                    await base44.asServiceRole.entities.Pet.update(petId, {
                         pet_type: formData.pet_type || pet.pet_type || 'כלב',
                         breed: formData.pet_breed || pet.breed,
                         age_estimate: formData.pet_age || pet.age_estimate,
@@ -120,9 +91,7 @@ Deno.serve(async (req) => {
                         status: 'active'
                     });
                 } else {
-                    // יצירת חיית מחמד חדשה
-                    console.log('[submitIntake] Creating new pet');
-                    pet = await base44.asServiceRole.entities.Pet.create({
+                    const pet = await base44.asServiceRole.entities.Pet.create({
                         clinic_id,
                         client_id: clientId,
                         pet_name: formData.pet_name,
@@ -140,55 +109,35 @@ Deno.serve(async (req) => {
                         status: 'active'
                     });
                     petId = pet.id;
-                    console.log('[submitIntake] Created new pet:', petId);
                 }
             } catch (petError) {
                 console.warn('[submitIntake] Error handling pet:', petError);
-                // ממשיכים אפילו אם יצירת חיית המחמד נכשלה
             }
         }
 
-        // עדכון IntakeForm עם client_id ו-pet_id אם נוצרו
-        try {
-            if (clientId || petId) {
+        if (clientId || petId) {
+            try {
                 const finalUpdate = {};
                 if (clientId) finalUpdate.client_id = clientId;
                 if (petId) finalUpdate.pet_id = petId;
-
-                await base44.asServiceRole.entities.IntakeForm.update(formData.id, finalUpdate);
-                console.log('[submitIntake] Updated IntakeForm with client_id and pet_id');
+                await base44.asServiceRole.entities.IntakeForm.update(formId, finalUpdate);
+            } catch (updateError) {
+                console.warn('[submitIntake] Error updating IntakeForm with IDs:', updateError);
             }
-        } catch (updateError) {
-            console.warn('[submitIntake] Error updating IntakeForm with IDs:', updateError);
-            // לא כשל קריטי - הטופס עדיין נשלח
         }
 
         return Response.json({
             success: true,
             message: 'טופס ההיכרות נשלח בהצלחה',
             intakeFormId: updatedForm.id,
-            clientId: clientId,
-            petId: petId
+            clientId,
+            petId
         });
-
     } catch (error) {
         console.error('[submitIntake] Error:', error);
-        
-        // טיפול בסוגי שגיאות שונים
-        let errorMessage = 'שגיאה בשליחת הטופס';
-        
-        if (error.message?.includes('not found')) {
-            errorMessage = 'הטופס לא נמצא במערכת';
-        } else if (error.message?.includes('permission')) {
-            errorMessage = 'אין הרשאה לבצע פעולה זו';
-        } else if (error.message?.includes('validation')) {
-            errorMessage = 'שגיאה באימות הנתונים';
+        if (error.status === 429) {
+            return Response.json({ success: false, error: error.message }, { status: 429, headers: { 'Retry-After': '60' } });
         }
-        
-        return Response.json({
-            success: false,
-            error: errorMessage,
-            details: error.message
-        }, { status: 500 });
+        return Response.json({ success: false, error: 'שגיאה בשליחת הטופס' }, { status: 500 });
     }
-});
+}

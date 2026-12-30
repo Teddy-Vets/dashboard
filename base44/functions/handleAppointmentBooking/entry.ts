@@ -25,6 +25,13 @@ Deno.serve(async (req) => {
             }, { status: 400 });
         }
 
+        // Keep raw values for stored records and recipient address; use HTML-escaped values in email content
+        const rawData = appointmentData;
+        const escapeHtml = (v) => typeof v === 'string'
+            ? v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+            : Array.isArray(v) ? v.map(escapeHtml) : v;
+        appointmentData = Object.fromEntries(Object.entries(rawData).map(([k, v]) => [k, escapeHtml(v)]));
+
         console.log('[handleAppointmentBooking] Processing appointment:', appointmentData.id);
 
         // טעינת פרטי המרפאה (כולל מייל)
@@ -117,7 +124,8 @@ Deno.serve(async (req) => {
             try {
                 console.log(`[handleAppointmentBooking] Attempting to send email to: ${to}`);
                 const emailResult = await base44.asServiceRole.functions.invoke('sendEmailWithSendGrid', {
-                    to, subject, body, from_name, clinic_id: clinicId
+                    to, subject, body, from_name, clinic_id: clinicId,
+                    internal_key: Deno.env.get('CRON_SECRET')
                 });
                 
                 if (emailResult?.data?.success) {
@@ -225,9 +233,9 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
   <strong style="color: #2c3e50;">צוות טדי וטס - ${clinicName}</strong>
 </div>`;
 
-            if (appointmentData.owner_email) {
+            if (rawData.owner_email) {
                 await sendEmail(
-                    appointmentData.owner_email,
+                    rawData.owner_email,
                     returningCustomerSubject,
                     returningCustomerEmail,
                     appointmentData.clinic_id
@@ -245,17 +253,17 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
         console.log('[handleAppointmentBooking] New customer detected - starting customized customer journey');
 
         const intakeFormData = {
-            clinic_id: appointmentData.clinic_id,
-            owner_name: appointmentData.owner_name,
-            owner_phone: appointmentData.owner_phone,
-            owner_email: appointmentData.owner_email,
-            pet_name: appointmentData.pet_name,
-            pet_type: appointmentData.pet_type || 'כלב',
+            clinic_id: rawData.clinic_id,
+            owner_name: rawData.owner_name,
+            owner_phone: rawData.owner_phone,
+            owner_email: rawData.owner_email,
+            pet_name: rawData.pet_name,
+            pet_type: rawData.pet_type || 'כלב',
             status: 'draft',
             first_visit: 'yes',
             how_heard_about_us: 'אתר המרפאה - קביעת תור אונליין',
-            visit_reason_main: appointmentData.request_type === 'vaccination' ? 'חיסון' : 
-                              appointmentData.medical_reason || 'ביקור רפואי כללי'
+            visit_reason_main: rawData.request_type === 'vaccination' ? 'חיסון' : 
+                              rawData.medical_reason || 'ביקור רפואי כללי'
         };
 
         const intakeForm = await base44.asServiceRole.entities.IntakeForm.create(intakeFormData);
@@ -309,9 +317,9 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
 
 צוות טדי וטס 🏥`;
 
-        if (appointmentData.owner_email) {
+        if (rawData.owner_email) {
             await sendEmail(
-                appointmentData.owner_email,
+                rawData.owner_email,
                 customized.subject,
                 customEmailContent,
                 appointmentData.clinic_id

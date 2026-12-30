@@ -1,4 +1,3 @@
-
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
 
 Deno.serve(async (req) => {
@@ -66,7 +65,8 @@ Deno.serve(async (req) => {
                     subject: reminderContent.subject,
                     body: reminderContent.body,
                     from_name: 'טדי וטס - מרפאה וטרינרית',
-                    clinic_id: appointment.clinic_id // העברת מזהה המרפאה
+                    clinic_id: appointment.clinic_id, // העברת מזהה המרפאה
+                    internal_key: Deno.env.get('CRON_SECRET')
                 });
 
                 // סימון שהתזכורת נשלחה
@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
                     subject: reminderContent.subject,
                     body: reminderContent.body,
                     from_name: 'טדי וטס - מרפאה וטרינרית',
-                    clinic_id: appointment.clinic_id // העברת מזהה המרפאה
+                    clinic_id: appointment.clinic_id, // העברת מזהה המרפאה
+                    internal_key: Deno.env.get('CRON_SECRET')
                 });
 
                 // סימון שהתזכורת נשלחה

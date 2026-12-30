@@ -13,6 +13,7 @@ import LoadingSpinner from "@/components/common/LoadingSpinner";
 import ErrorMessage from "@/components/common/ErrorMessage";
 import PageHeader from "@/components/common/PageHeader";
 import { toast } from "sonner";
+import { assignUserClinics } from "@/functions/assignUserClinics";
 
 export default function UserManagement() {
   const [users, setUsers] = useState([]);
@@ -71,10 +72,10 @@ export default function UserManagement() {
 
     setIsSaving(true);
     try {
-      await base44.entities.User.update(editingUser.id, {
+      await assignUserClinics({
+        user_id: editingUser.id,
         role: editingUser.role,
-        clinic_ids: editingUser.clinic_ids || [],
-        clinic_id: editingUser.clinic_ids?.[0] || null
+        clinic_ids: editingUser.clinic_ids || []
       });
 
       toast.success("המשתמש עודכן בהצלחה");
@@ -98,14 +99,7 @@ export default function UserManagement() {
       // Assign clinics after invite
       if (inviteClinicIds.length > 0) {
         try {
-          const updatedUsers = await base44.entities.User.list();
-          const newUser = updatedUsers.find(u => u.email === inviteEmail);
-          if (newUser) {
-            await base44.entities.User.update(newUser.id, {
-              clinic_ids: inviteClinicIds,
-              clinic_id: inviteClinicIds[0]
-            });
-          }
+          await assignUserClinics({ email: inviteEmail, clinic_ids: inviteClinicIds });
         } catch (e) {
           console.error("Could not assign clinics immediately:", e);
         }

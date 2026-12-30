@@ -145,6 +145,7 @@ export default function PublicIntakeFormFlowRu({ token, formId, initialData = {}
 
       const submissionData = {
         id: formId,
+        token,
         owner_name: formData.ownerName,
         owner_id_number: formData.ownerIdNumber,
         owner_phone: formData.phone,
