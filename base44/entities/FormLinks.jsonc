@@ -74,7 +74,21 @@
   ],
   "rls": {
     "create": {
-      "data.clinic_id": "{{user.data.clinic_id}}"
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "data.clinic_id": {
+            "$in": "{{user.data.clinic_ids}}"
+          }
+        },
+        {
+          "data.clinic_id": "{{user.data.clinic_id}}"
+        }
+      ]
     },
     "read": {
       "$or": [
