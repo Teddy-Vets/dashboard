@@ -857,7 +857,7 @@ export default function AppointmentBookingPage() {
         try {
           const { base44 } = await import('@/api/base44Client');
           console.log('[AppointmentBooking] Invoking handleAppointmentBooking function...');
-          const journeyResult = await base44.functions.invoke('handleAppointmentBooking', appointmentRequest);
+          const journeyResult = await base44.functions.invoke('handleAppointmentBooking', { id: appointmentRequest.id });
           console.log('[AppointmentBooking] Journey result:', journeyResult);
         } catch (journeyError) {
           console.error('[AppointmentBooking] Journey error:', journeyError);

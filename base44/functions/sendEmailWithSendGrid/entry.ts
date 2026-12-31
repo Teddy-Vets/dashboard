@@ -1,7 +1,11 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.7.1';
 
 // פונקציה לעיצוב גוף המייל עם Header ו-Footer
-const createHtmlBody = (content, clinicInfo) => {
+const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const createHtmlBody = (rawContent, clinicInfo, isHtml) => {
+  // Plain-text bodies (e.g. reminders built from stored records) are escaped; only callers that escape their own values send HTML
+  const content = isHtml ? rawContent : escapeHtml(rawContent);
   const header = `
     <div style="text-align: center; margin-bottom: 40px; padding-bottom: 20px;">
       <img src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/687b78971cad562073ed5929/450e11dd2_Yourparagraphtext.png" alt="טדי וטס" style="width: 240px; height: auto;"/>
@@ -22,7 +26,7 @@ Deno.serve(async (req) => {
     try {
         const base44 = createClientFromRequest(req);
         
-        const { to, subject, body, from_name, clinic_id, internal_key } = await req.json().catch(() => ({}));
+        const { to, subject, body, from_name, clinic_id, internal_key, is_html } = await req.json().catch(() => ({}));
 
         // Internal-only: callable solely by the app's own backend functions holding the shared secret
         const expectedKey = Deno.env.get('CRON_SECRET');
@@ -54,7 +58,7 @@ Deno.serve(async (req) => {
         }
 
         // יצירת גוף HTML מלא
-        const htmlBody = createHtmlBody(body, clinicInfo);
+        const htmlBody = createHtmlBody(body, clinicInfo, is_html === true);
 
         const emailData = {
             personalizations: [{
@@ -94,17 +98,15 @@ Deno.serve(async (req) => {
             console.error(`[sendEmailWithSendGrid] SendGrid API error:`, errorText);
             return Response.json({ 
                 success: false,
-                error: 'Failed to send email',
-                details: errorText 
-            }, { status: response.status });
+                error: 'Failed to send email'
+            }, { status: 502 });
         }
 
     } catch (error) {
         console.error('[sendEmailWithSendGrid] Error:', error);
         return Response.json({ 
             success: false,
-            error: 'Server error', 
-            details: error.message 
+            error: 'Server error'
         }, { status: 500 });
     }
 });

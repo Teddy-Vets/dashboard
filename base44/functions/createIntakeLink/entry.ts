@@ -64,6 +64,7 @@ export default async function(req) {
 
     return Response.json({ token, form_id: intakeForm.id, expires_at: expiresAt }, { status: 201 });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    console.error('[createIntakeLink] Error:', error);
+    return Response.json({ error: 'Server error' }, { status: 500 });
   }
 }

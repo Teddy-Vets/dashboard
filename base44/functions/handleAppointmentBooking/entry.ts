@@ -4,18 +4,36 @@ Deno.serve(async (req) => {
     try {
         const base44 = createClientFromRequest(req);
         
-        // קבלת הנתונים מהבקשה
-        let appointmentData;
-        try {
-            appointmentData = await req.json();
-            console.log('[handleAppointmentBooking] Received appointment data:', JSON.stringify(appointmentData, null, 2));
-        } catch (parseError) {
-            console.error('[handleAppointmentBooking] Failed to parse request body:', parseError);
-            return Response.json({
-                success: false,
-                error: 'Invalid request body'
-            }, { status: 400 });
+        // Only the id of a just-created booking is accepted; all data is read from the stored record
+        const body = await req.json().catch(() => null);
+        const appointmentId = typeof body?.id === 'string' ? body.id : null;
+        if (!appointmentId) {
+            return Response.json({ success: false, error: 'Missing appointment id' }, { status: 400 });
         }
+
+        const record = await base44.asServiceRole.entities.AppointmentRequest.get(appointmentId)
+            .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
+        if (!record) {
+            return Response.json({ success: false, error: 'Appointment not found' }, { status: 404 });
+        }
+
+        // Single use, and only right after the booking was created
+        const TEN_MINUTES = 10 * 60 * 1000;
+        if (record.journey_started_at || Date.now() - new Date(record.created_date).getTime() > TEN_MINUTES) {
+            return Response.json({ success: false, error: 'Appointment already processed' }, { status: 409 });
+        }
+        await base44.asServiceRole.entities.AppointmentRequest.update(record.id, { journey_started_at: new Date().toISOString() });
+
+        // Cap bookings per recipient address to stop mass emailing one address
+        if (record.owner_email) {
+            const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+            const recent = await base44.asServiceRole.entities.AppointmentRequest.filter({ owner_email: record.owner_email, created_date: { $gte: hourAgo } });
+            if ((recent?.length || 0) > 3) {
+                return Response.json({ success: false, error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': '3600' } });
+            }
+        }
+
+        let appointmentData = record;
 
         if (!appointmentData || !appointmentData.clinic_id) {
             console.error('[handleAppointmentBooking] Missing clinic_id in appointment data');
@@ -125,7 +143,8 @@ Deno.serve(async (req) => {
                 console.log(`[handleAppointmentBooking] Attempting to send email to: ${to}`);
                 const emailResult = await base44.asServiceRole.functions.invoke('sendEmailWithSendGrid', {
                     to, subject, body, from_name, clinic_id: clinicId,
-                    internal_key: Deno.env.get('CRON_SECRET')
+                    internal_key: Deno.env.get('CRON_SECRET'),
+                    is_html: true
                 });
                 
                 if (emailResult?.data?.success) {
@@ -342,9 +361,7 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
         
         return Response.json({
             success: false,
-            error: 'שגיאה בעיבוד מסע הלקוח המותאם אישית',
-            details: error.message,
-            stack: error.stack
+            error: 'שגיאה בעיבוד מסע הלקוח המותאם אישית'
         }, { status: 500 });
     }
 });
