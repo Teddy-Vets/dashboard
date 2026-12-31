@@ -4,6 +4,17 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { User, PawPrint, Stethoscope, Heart, FileText, Shield } from 'lucide-react';
 
+// Only http(s) links from client submissions are rendered
+const safeHttpUrl = (value) => {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
 // Helper to determine badge color for neutered status
 const getStatusColor = (status) => {
   switch (status) {
@@ -109,10 +120,10 @@ export default function ViewSubmittedIntakeForm({ formData }) {
             />
             <DetailItem label="מספר שבב" value={formData.pet_microchip} />
             
-            {formData.previous_treatments_file_url && (
+            {safeHttpUrl(formData.previous_treatments_file_url) && (
               <DetailItem label="סיכום טיפולים קודמים">
                 <a
-                  href={formData.previous_treatments_file_url}
+                  href={safeHttpUrl(formData.previous_treatments_file_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800"
@@ -123,10 +134,10 @@ export default function ViewSubmittedIntakeForm({ formData }) {
               </DetailItem>
             )}
 
-            {formData.vaccine_book_url && (
+            {safeHttpUrl(formData.vaccine_book_url) && (
               <DetailItem label="פנקס חיסונים">
                 <a
-                  href={formData.vaccine_book_url}
+                  href={safeHttpUrl(formData.vaccine_book_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-green-600 hover:text-green-800"
@@ -137,10 +148,10 @@ export default function ViewSubmittedIntakeForm({ formData }) {
               </DetailItem>
             )}
 
-            {formData.pet_picture_url && (
+            {safeHttpUrl(formData.pet_picture_url) && (
               <DetailItem label="תמונה">
                 <img
-                  src={formData.pet_picture_url}
+                  src={safeHttpUrl(formData.pet_picture_url)}
                   alt="תמונת חיית המחמד"
                   className="w-32 h-32 object-cover rounded-lg border"
                 />

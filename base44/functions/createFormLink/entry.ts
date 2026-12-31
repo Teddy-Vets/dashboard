@@ -43,11 +43,35 @@ Deno.serve(async (req) => {
     }
 
     // וודא שהמשתמש מורשה ליצור קישור עבור המרפאה הזו
-    if (user.role !== 'admin' && user.clinic_id !== clinic_id) {
+    const userClinics = [user.clinic_id, ...(Array.isArray(user.clinic_ids) ? user.clinic_ids : [])].filter(Boolean);
+    if (user.role !== 'admin' && !userClinics.includes(clinic_id)) {
       return new Response(JSON.stringify({ error: 'Forbidden - user not authorized for this clinic' }), { 
         status: 403, 
         headers: { "Content-Type": "application/json" }
       });
+    }
+
+    // The linked form must exist and belong to the same clinic
+    if (form_id) {
+      const FORM_ENTITIES = {
+        intake: 'IntakeForm',
+        consent: 'ConsentForm',
+        anxiety_questionnaire: 'AnxietyQuestionnaire',
+        spay_neuter_instructions: 'SpayNeuterInstructions',
+        dental_care_instructions: 'DentalCareInstructions',
+        post_surgery_instructions: 'PostSurgeryInstructions',
+        subscription_agreement: 'SubscriptionAgreement'
+      };
+      const entityName = FORM_ENTITIES[form_type];
+      const matches = entityName && typeof form_id === 'string'
+        ? await base44.asServiceRole.entities[entityName].filter({ id: form_id })
+        : [];
+      if (!matches?.[0] || matches[0].clinic_id !== clinic_id) {
+        return new Response(JSON.stringify({ error: 'Forbidden - form does not belong to this clinic' }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
     }
 
     console.log('Creating form link:', { form_type, clinic_id, form_id, metadata });
@@ -91,9 +115,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error('Error in createFormLink function:', error);
     return new Response(JSON.stringify({ 
-      error: 'Server error', 
-      details: error.message,
-      stack: Deno.env.get('NODE_ENV') === 'development' ? error.stack : undefined
+      error: 'Server error'
     }), {
       status: 500,
       headers: { "Content-Type": "application/json" }

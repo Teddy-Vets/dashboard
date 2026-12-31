@@ -33,6 +33,20 @@ Deno.serve(async (req) => {
             }
         }
 
+        // Global cap on booking emails, regardless of recipient
+        const hourAgoAll = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const recentJourneys = await base44.asServiceRole.entities.AppointmentRequest.filter({ journey_started_at: { $gte: hourAgoAll } }, '-created_date', 31);
+        if ((recentJourneys?.length || 0) > 30) {
+            return Response.json({ success: false, error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': '3600' } });
+        }
+
+        // Customer emails go only to an address the clinic already has on file for a client
+        let customerEmailAllowed = false;
+        if (record.owner_email) {
+            const knownClients = await base44.asServiceRole.entities.Client.filter({ clinic_id: record.clinic_id, email: record.owner_email });
+            customerEmailAllowed = (knownClients?.length || 0) > 0;
+        }
+
         let appointmentData = record;
 
         if (!appointmentData || !appointmentData.clinic_id) {
@@ -252,7 +266,7 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
   <strong style="color: #2c3e50;">צוות טדי וטס - ${clinicName}</strong>
 </div>`;
 
-            if (rawData.owner_email) {
+            if (customerEmailAllowed) {
                 await sendEmail(
                     rawData.owner_email,
                     returningCustomerSubject,
@@ -336,7 +350,7 @@ ${appointmentData.notes ? `📝 **הערות נוספות:**\n${appointmentData.
 
 צוות טדי וטס 🏥`;
 
-        if (rawData.owner_email) {
+        if (customerEmailAllowed) {
             await sendEmail(
                 rawData.owner_email,
                 customized.subject,

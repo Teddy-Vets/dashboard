@@ -30,6 +30,14 @@ export default async function (req) {
         const clinic_id = existingForm.clinic_id;
         const formData = pickFields(body, ANSWER_FIELDS);
 
+        // File/link fields must be http(s) URLs; anything else is dropped
+        for (const key of ['pet_picture_url', 'vaccine_book_url', 'previous_treatments_file_url']) {
+            if (formData[key] === undefined || formData[key] === null || formData[key] === '') continue;
+            let ok = false;
+            try { ok = ['https:', 'http:'].includes(new URL(String(formData[key])).protocol); } catch { ok = false; }
+            if (!ok) delete formData[key];
+        }
+
         const updatedForm = await base44.asServiceRole.entities.IntakeForm.update(formId, {
             ...formData,
             status: 'submitted',
