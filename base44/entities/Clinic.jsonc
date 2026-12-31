@@ -171,38 +171,14 @@
     },
     "read": null,
     "update": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "data.id": {
-            "$in": "{{user.data.clinic_ids}}"
-          }
-        },
-        {
-          "data.id": "{{user.data.clinic_id}}"
-        }
-      ]
+      "user_condition": {
+        "role": "admin"
+      }
     },
     "delete": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "data.id": {
-            "$in": "{{user.data.clinic_ids}}"
-          }
-        },
-        {
-          "data.id": "{{user.data.clinic_id}}"
-        }
-      ]
+      "user_condition": {
+        "role": "admin"
+      }
     }
   }
 }
